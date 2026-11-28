@@ -14,7 +14,9 @@ jobs:
 
       - name: Extract project
         run: unzip -o AutoScrollAssistant-source.zip -d .
-
+      - name: Fix Java target
+        run: |
+          find AutoScrollAssistant -name "build.gradle" -exec sed -i 's/VERSION_1_8/VERSION_17/g' {} +
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
