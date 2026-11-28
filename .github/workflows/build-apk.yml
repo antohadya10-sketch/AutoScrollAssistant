@@ -27,21 +27,27 @@ jobs:
 
       - name: Find Android project
         run: |
-          PROJECT_DIR=$(dirname "$(find "$GITHUB_WORKSPACE/source" -name gradlew -type f | head -n 1)")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          chmod +x "$PROJECT_DIR/gradlew"
-
-      - name: Fix Java compatibility
-        run: |
-          find "$PROJECT_DIR" -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i "s/VERSION_1_8/VERSION_17/g; s/'1.8'/'17'/g; s/\"1.8\"/\"17\"/g" {} +
+          BUILD_FILE=$(find "$GITHUB_WORKSPACE/source" -type f \( -name build.gradle -o -name build.gradle.kts \) | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "Gradle build file not found"
+            find source -maxdepth 4 -type f
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          while [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE/source" ] && [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; do
+            PROJECT_DIR=$(dirname "$PROJECT_DIR")
+          done
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
