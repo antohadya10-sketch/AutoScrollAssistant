@@ -15,46 +15,37 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract project
-        run: unzip -o AutoScrollAssistant-source.zip -d .
+        run: |
+          mkdir -p source
+          unzip -o AutoScrollAssistant-source.zip -d source
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Find Android project
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME"
-          ls "$ANDROID_HOME"
+          PROJECT_DIR=$(dirname "$(find "$GITHUB_WORKSPACE/source" -name gradlew -type f | head -n 1)")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          chmod +x "$PROJECT_DIR/gradlew"
+
+      - name: Fix Java compatibility
+        run: |
+          find "$PROJECT_DIR" -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i "s/VERSION_1_8/VERSION_17/g; s/'1.8'/'17'/g; s/\"1.8\"/\"17\"/g" {} +
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Configure JVM targets
-        run: |
-          cat > jvm-target.gradle <<'EOF'
-          allprojects {
-            tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-              sourceCompatibility = '17'
-              targetCompatibility = '17'
-            }
-            tasks.configureEach { task ->
-              if (task.name.toLowerCase().contains('kotlin') && task.hasProperty('kotlinOptions')) {
-                task.kotlinOptions.jvmTarget = '17'
-              }
-            }
-          }
-          EOF
 
       - name: Build APK
-        run: gradle -I jvm-target.gradle -p AutoScrollAssistant assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoScrollAssistant-APK
-          path: AutoScrollAssistant/app/build/outputs/apk/debug/app-debug.apk
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
